@@ -1309,7 +1309,7 @@ function bindNodeForm(mask) {
           <button type="button" class="btn btn-sm btn-ghost e-up" title="上移" ${i === 0 ? 'disabled' : ''} style="padding:2px 6px;flex-shrink:0">↑</button>
           <button type="button" class="btn btn-sm btn-ghost e-down" title="下移" ${i === entries.length - 1 ? 'disabled' : ''} style="padding:2px 6px;flex-shrink:0">↓</button>
           ${e.disabled ? '<span class="badge badge-dim" style="flex-shrink:0" title="关联的中转规则已停用，或手动停用了这个入口">已停用</span>' : ''}
-          <input type="text" class="e-name" value="${esc(e.name)}" placeholder="名称，如：广州中转" style="flex:0 0 130px">
+          <input type="text" class="e-name" value="${esc(e.name)}" placeholder="名称，如：广州中转" style="flex:1;min-width:0">
           <select class="e-relay" style="flex:0 0 235px;min-width:0">
             <option value="">手填地址</option>
             ${relayGroups
@@ -1328,11 +1328,13 @@ function bindNodeForm(mask) {
               )
               .join('')}
           </select>
+          <button class="btn btn-sm btn-danger e-del" type="button" style="flex-shrink:0">删</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:9px">
           <input type="text" class="e-host" value="${esc(e.host)}" ${locked ? 'readonly' : ''} ${
             locked ? 'title="地址由中转规则决定：改端口请到「中转」页改规则，或在下拉里换一条"' : 'placeholder="入口地址 1.2.3.4 或域名"'
-          } style="flex:1">
+          } style="flex:1;min-width:0">
           <input type="number" class="e-port" value="${esc(e.port)}" ${locked ? 'readonly' : ''} placeholder="端口" style="flex:0 0 92px">
-          <button class="btn btn-sm btn-danger e-del" type="button" style="flex-shrink:0">删</button>
         </div>
         <div style="display:flex;gap:12px;align-items:center;margin-top:9px;flex-wrap:wrap">
           <label class="ve-label" style="margin:0">
