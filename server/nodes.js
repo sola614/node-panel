@@ -74,6 +74,37 @@ function kernelError(node) {
 }
 
 /**
+ * ss 2022 系加密的密钥格式校验（0.2.8 实机暴露）：shadowsocks-2022 的密码是
+ * 「原始密钥字节的 base64 编码」——aes-128 / chacha20 需要 16 字节（22 字符）、
+ * aes-256 需要 32 字节（44 字符）。内核对格式严格校验，非法密钥会让**整份 config**
+ * 加载失败（整机所有端口都起不来，实机表现为 agent 报「端口未在监听」而配置已落盘）。
+ * 普通字符串密码填进普通 AEAD（aes-256-gcm 等）没问题，只有 2022 系需要这里拦。
+ */
+const SS2022_KEY_BYTES = {
+  '2022-blake3-aes-128-gcm': 16,
+  '2022-blake3-chacha20-poly1305': 16,
+  '2022-blake3-aes-256-gcm': 32,
+};
+
+function ss2022PasswordError(node) {
+  if (node.protocol !== 'ss') return '';
+  const need = SS2022_KEY_BYTES[node.method];
+  if (!need) return '';
+  const pw = String(node.password || '');
+  // 先卡字符集再比对解码长度：Node 的 base64 解码会静默跳过非法字符，
+  // 只看解码长度会把 '931dad21...' 这种 hex 串放过（解码出的是错位字节）
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(pw) || Buffer.from(pw, 'base64').length !== need) {
+    return (
+      `加密方式 ${node.method} 的密码必须是 ${need} 字节密钥的 base64 编码` +
+      `（${need === 16 ? 22 : 44} 个字符，字母数字与 + /）：内核会严格校验，` +
+      '格式不对会让整份配置加载失败、这台机器所有节点都起不来。' +
+      '可在节点弹窗里点「生成密钥」自动生成合法密钥'
+    );
+  }
+  return '';
+}
+
+/**
  * hy2Via=singbox 的证书校验（0.2.5 实机部署暴露）：sing-box 的 hysteria2 入站
  * 必须有证书文件——hysteria 原版对空证书自动生成自签兜底，sing-box 不会；
  * certificate_path 为空字符串会让**整个 config**（含同机的 vless 入站）起不来。
@@ -512,6 +543,8 @@ function createNode(req, res, params, body) {
   if (badKernel) return sendJson(res, 400, { error: badKernel });
   const badHyVia = hy2ViaCertError(data);
   if (badHyVia) return sendJson(res, 400, { error: badHyVia });
+  const badSs22 = ss2022PasswordError(data);
+  if (badSs22) return sendJson(res, 400, { error: badSs22 });
   const db = store.db();
   if (nameTaken(db.nodes, data.name)) return sendJson(res, 409, { error: '已存在同名节点，换个名字' });
 
@@ -590,6 +623,8 @@ function updateNode(req, res, params, body) {
   if (badKernel) return sendJson(res, 400, { error: badKernel });
   const badHyVia = hy2ViaCertError(next);
   if (badHyVia) return sendJson(res, 400, { error: badHyVia });
+  const badSs22 = ss2022PasswordError(next);
+  if (badSs22) return sendJson(res, 400, { error: badSs22 });
   const badHop = hopError(next, node.id);
   if (badHop) return sendJson(res, 400, { error: badHop });
   Object.assign(node, next);
@@ -1023,6 +1058,7 @@ function generateRealityKeys(req, res) {
 module.exports = {
   normalizeNode,
   kernelError,
+  ss2022PasswordError,
   hopError,
   portError,
   portWarnings,

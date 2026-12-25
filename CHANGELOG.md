@@ -3,6 +3,34 @@
 版本号只有一处来源：`package.json` 的 `version`。本项目走 `0.1.x` 版本线，
 每次发布递增末位（`0.1.0` → `0.1.1` → …），镜像 tag、侧栏版本号、`/api/health` 都跟着它走。
 
+## [0.2.9] - 2026-12-25
+
+### 修复
+
+- **ss 节点的 UDP 端口核对误报**（实机确认：Xray 下 tcp 在监听、进程活着，agent 却
+  每轮报「端口未在监听：udp:xxxx」）——Xray 的 shadowsocks 入站不常驻监听 UDP socket
+  （UDP 中继按需创建，首个 UDP ASSOCIATE 才开），而 sing-box 的 listen_port 启动即
+  常驻 tcp+udp。NP_LISTEN_PORTS 按生效内核区分：Xray 只登记 tcp，sing-box 登记 tcp+udp。
+- **ss 2022 系加密的密钥格式校验**（实机踩坑：密码填了 hex 串，Xray 启动不报错但
+  连接期解密失败，客户端表现为「节点不能用」）——shadowsocks-2022 的密码是「密钥
+  字节的 base64」（aes-128/chacha20 → 16 字节 → 22 字符；aes-256 → 32 字节 → 44
+  字符），内核严格校验。保存层新增 ss2022PasswordError（create/update 双入口拦截），
+  报错信息直接给出格式要求；普通 AEAD 与 method=none 不受约束。
+
+### 新增
+
+- **节点弹窗 ss 表单一键生成密钥**：加密协议选 2022 系时显示格式提示 + 「生成密钥」
+  按钮（按协议生成 16/32 字节随机密钥的 base64），下拉开全 2022 三系。
+- **ss 表单简化**：ss 没有传输层加密维度（自带 AEAD）——整个「安全」区隐藏、
+  security 锁 none，第二个下拉改名「加密协议」。
+
+### 测试
+
+- hop.js：补 payload.hops 新结构（0.2.3 bundle 重构后该文件在 HEAD 上已失败）、
+  新增 ss 端口核对按内核区分的断言；ui.js：ss 安全区隐藏/密钥生成断言 + 备份设置
+  用例收尾恢复默认（修复与 smoke 共用 db 导致顺序跑必挂的耦合）；smoke.js：ss 2022
+  校验四用例（hex 拒 / 合法存 / PUT 拦 / 普通 AEAD 不受约束）。
+
 ## [0.2.8] - 2026-12-25
 
 ### 新增

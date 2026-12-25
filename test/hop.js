@@ -136,6 +136,13 @@ const payload = {
     { nodeId: 'c3d4e5f6a1b2', port: 2053, statsPort: 29002, secret: 's3', yaml: 'c', hop: '' },
   ],
   certs: [],
+  // 0.2.3 起 bundle 读的是内核无关的 hops 清单（agentBundle.js hyHop 的数据源），
+  // 不再读 payload.hysteria[].hop —— 这里的 hop 字段仅供订阅链接用例直接断言
+  hops: [
+    { nodeId: 'a1b2c3d4e5f6', port: 443, hop: '40000-40499' },
+    { nodeId: 'b2c3d4e5f6a1', port: 8443, hop: '40500-40999' },
+    { nodeId: 'c3d4e5f6a1b2', port: 2053, hop: '' },
+  ],
 };
 const bundle = buildBundle(payload, { panelUrl: 'http://127.0.0.1:8080', siteName: 'test' });
 ok(
@@ -147,10 +154,32 @@ ok('没开跳跃的节点不占位', !bundle.includes('node-c3d4e5f6a1b2:2053:')
 ok('监听端口清单仍是单端口', /NP_LISTEN_PORTS='udp:443 udp:8443 udp:2053'/.test(bundle));
 
 const bundleNoHop = buildBundle(
-  { ...payload, hysteria: payload.hysteria.map((h) => ({ ...h, hop: '' })) },
+  { ...payload, hysteria: payload.hysteria.map((h) => ({ ...h, hop: '' })), hops: payload.hops.map((h) => ({ ...h, hop: '' })) },
   { panelUrl: 'http://127.0.0.1:8080', siteName: 'test' },
 );
 ok('全关时 NP_HY_HOP 为空', /NP_HY_HOP=''/.test(bundleNoHop));
+
+/* -------------- ss 节点的端口核对口径（0.2.8 实机确认） -------------- */
+console.log('\nss 端口核对（按内核区分）');
+
+// Xray 的 ss UDP 中继按需创建（首个 UDP ASSOCIATE 才开 socket），平时 ss -lntup
+// 看不到 UDP 监听 —— 登记 udp:port 会让 agent 每轮误报「端口未在监听」；
+// sing-box 的 listen_port 启动即常驻监听 tcp+udp，两种口径必须分开
+const ssNodes = [...payload.nodes, { id: 'd4e5f6a1b2c3', name: 'SS-NODE', protocol: 'ss', port: 8388 }];
+const ssBundleXray = buildBundle(
+  { ...payload, nodes: ssNodes, kernel: 'xray' },
+  { panelUrl: 'http://127.0.0.1:8080', siteName: 'test' },
+);
+ok('Xray 内核 ss 只登记 tcp（UDP 按需创建、无常驻监听）',
+  ssBundleXray.includes('tcp:8388') && !ssBundleXray.includes('udp:8388'),
+  (ssBundleXray.match(/NP_LISTEN_PORTS=.*/) || [''])[0]);
+const ssBundleSb = buildBundle(
+  { ...payload, nodes: ssNodes, kernel: 'singbox', singbox: {} },
+  { panelUrl: 'http://127.0.0.1:8080', siteName: 'test' },
+);
+ok('sing-box 内核 ss 登记 tcp+udp（listen_port 常驻双栈）',
+  ssBundleSb.includes('tcp:8388') && ssBundleSb.includes('udp:8388'),
+  (ssBundleSb.match(/NP_LISTEN_PORTS=.*/) || [''])[0]);
 
 /* -------------------------------- 汇总 -------------------------------- */
 console.log(`\n通过 ${pass} · 失败 ${fail}`);

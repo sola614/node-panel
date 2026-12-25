@@ -556,14 +556,16 @@ ${lockMode ? '只填一条：保存后会覆盖本节点的地址、端口与凭
         <input type="text" id="n-host" value="${esc(n.host || '')}" placeholder="cdn.example.com">
       </div>
 
-      <div class="section-title">安全</div>
-      <div class="field">
-        <label>加密方式</label>
-        <select id="n-security">
-          <option value="none" ${n.security === 'none' ? 'selected' : ''}>无（明文）</option>
-          <option value="tls" ${n.security === 'tls' ? 'selected' : ''}>TLS（需自备证书）</option>
-          <option value="reality" ${n.security === 'reality' ? 'selected' : ''}>Reality（无需证书）</option>
-        </select>
+      <div id="wrap-security">
+        <div class="section-title">安全</div>
+        <div class="field">
+          <label>加密方式</label>
+          <select id="n-security">
+            <option value="none" ${n.security === 'none' ? 'selected' : ''}>无（明文）</option>
+            <option value="tls" ${n.security === 'tls' ? 'selected' : ''}>TLS（需自备证书）</option>
+            <option value="reality" ${n.security === 'reality' ? 'selected' : ''}>Reality（无需证书）</option>
+          </select>
+        </div>
       </div>
 
       <div id="fp-box" class="hidden">
@@ -592,14 +594,18 @@ ${lockMode ? '只填一条：保存后会覆盖本节点的地址、端口与凭
       <div id="ss-box" class="hidden">
         <div class="form-row">
           <div class="field">
-            <label>加密方式</label>
-            <select id="n-method">${opt(['aes-256-gcm', 'aes-128-gcm', 'chacha20-ietf-poly1305', '2022-blake3-aes-128-gcm', 'none'], n.method || 'aes-256-gcm')}</select>
+            <label>加密协议</label>
+            <select id="n-method">${opt(['aes-256-gcm', 'aes-128-gcm', 'chacha20-ietf-poly1305', '2022-blake3-aes-128-gcm', '2022-blake3-aes-256-gcm', '2022-blake3-chacha20-poly1305', 'none'], n.method || 'aes-256-gcm')}</select>
           </div>
           <div class="field">
             <label>密码</label>
             <input type="text" id="n-password" value="${esc(n.password || '')}" placeholder="节点共享密码">
           </div>
         </div>
+        <p class="hint hidden" id="ss-method-hint">
+          <button type="button" id="n-ss-genkey" class="btn btn-sm btn-ghost">生成密钥</button>
+          <span id="ss-method-hint-text"></span>
+        </p>
         <p class="hint">Shadowsocks 入站为单用户模式，该节点所有用户共用同一密码，无法按用户计费。</p>
         <p class="hint">选 none 时为不加密明文传输，流量内容可被链路上的任何设备读取，仅建议内网/可信中转场景使用。</p>
       </div>
@@ -1016,13 +1022,12 @@ function bindNodeForm(mask) {
     } else {
       netSel.disabled = false;
     }
-    const realOpt = $('#n-security option[value=reality]', mask);
-    if (realOpt) {
-      realOpt.disabled = proto === 'ss';
-      if (proto === 'ss' && $('#n-security', mask).value === 'reality') {
-        $('#n-security', mask).value = 'none';
-        $('#n-security', mask).disabled = false;
-      }
+    // ss 没有「传输层加密」这个维度（协议自带 AEAD，none = 明文）：整个安全区隐藏、
+    // security 锁 none，保存 payload 一律写 none —— 想上 TLS 的场景直接用别的协议
+    const secWrap = $('#wrap-security', mask);
+    if (secWrap) {
+      secWrap.classList.toggle('hidden', proto === 'ss');
+      if (proto === 'ss') $('#n-security', mask).value = 'none';
     }
 
     // uTLS 指纹：有 TLS/Reality 时才相关
@@ -1098,6 +1103,32 @@ function bindNodeForm(mask) {
     certModeTouched = true;
     sync();
   });
+
+  // ss 2022 系加密的密码是「密钥字节的 base64」（aes-128 / chacha20 → 16 字节 →
+  // 22 字符；aes-256 → 32 字节 → 44 字符）：内核严格校验，格式不对整份配置加载
+  // 失败、整机所有节点起不来。选中 2022 系时给出格式提示 + 一键生成合法密钥，
+  // 避免把 hex 串之类的「看起来很随机」的密码存进去（0.2.8 实机踩坑）
+  const SS2022_BYTES = {
+    '2022-blake3-aes-128-gcm': 16,
+    '2022-blake3-chacha20-poly1305': 16,
+    '2022-blake3-aes-256-gcm': 32,
+  };
+  const ssMethodHint = () => {
+    const need = SS2022_BYTES[$('#n-method', mask).value] || 0;
+    $('#ss-method-hint', mask).classList.toggle('hidden', !need);
+    if (need) {
+      $('#ss-method-hint-text', mask).textContent =
+        ` 2022 系加密的密码必须是 ${need} 字节密钥的 base64 编码（${need === 16 ? 22 : 44} 个字符），` +
+        '内核会严格校验，格式不对会让整份配置加载失败 —— 点「生成密钥」自动生成';
+    }
+  };
+  $('#n-method', mask).addEventListener('change', ssMethodHint);
+  $('#n-ss-genkey', mask).addEventListener('click', () => {
+    const need = SS2022_BYTES[$('#n-method', mask).value] || 16;
+    const raw = crypto.getRandomValues(new Uint8Array(need));
+    $('#n-password', mask).value = btoa(String.fromCharCode(...raw));
+  });
+  ssMethodHint();
 
   // 跳跃范围与中转入口互斥：边输边提示，不用等点保存才报错
   const hopInput = $('#h-hop', mask);

@@ -271,6 +271,45 @@ function totpCodeOf(secret) {
   const node1Id = node1.data.item.id;
   cleanup.push(['/api/nodes/' + node1Id]);
 
+  // 2.1.1 ss 2022 系密钥格式硬校验：密码是「密钥字节的 base64」（aes-128 → 16 字节
+  // → 22 字符），内核严格校验、非法密钥整份 config 起不来 —— 保存层必须拦住
+  // （0.2.8 实机：Xray 对格式宽松加载成功，但 sing-box 内核会整机 FATAL，不能赌）
+  const ssBadKey = await call('/api/nodes', {
+    method: 'POST',
+    body: json({
+      name: 'SMOKE-SS-BADKEY', mode: 'server', serverId, protocol: 'ss', port: 20888,
+      network: 'tcp', security: 'none', method: '2022-blake3-aes-128-gcm',
+      password: '931dad21a7825f36458178107acae62a', enabled: true,
+    }),
+  });
+  ok('ss 2022 非法密钥被拒（hex 串 → 400）', ssBadKey.status === 400, ssBadKey.data && ssBadKey.data.error);
+  const ssGoodKey = await call('/api/nodes', {
+    method: 'POST',
+    body: json({
+      name: 'SMOKE-SS-2022', mode: 'server', serverId, protocol: 'ss', port: 20888,
+      network: 'tcp', security: 'none', method: '2022-blake3-aes-128-gcm',
+      password: '9H8t7B6v5C4x3Z2a1QwErf', enabled: true,
+    }),
+  });
+  ok('ss 2022 合法密钥可保存', ssGoodKey.status === 200, ssGoodKey.data && ssGoodKey.data.error);
+  if (ssGoodKey.status === 200) {
+    cleanup.push(['/api/nodes/' + ssGoodKey.data.item.id]);
+    const ssBadPut = await call('/api/nodes/' + ssGoodKey.data.item.id, {
+      method: 'PUT', body: json({ password: 'too-short' }),
+    });
+    ok('ss 2022 密钥改成非法长度被拒（400）', ssBadPut.status === 400, ssBadPut.data && ssBadPut.data.error);
+  }
+  const ssPlainKey = await call('/api/nodes', {
+    method: 'POST',
+    body: json({
+      name: 'SMOKE-SS-AEAD', mode: 'server', serverId, protocol: 'ss', port: 20889,
+      network: 'tcp', security: 'none', method: 'aes-256-gcm',
+      password: 'plain-secret-not-base64', enabled: true,
+    }),
+  });
+  ok('普通 AEAD 密码不受 2022 格式约束', ssPlainKey.status === 200, ssPlainKey.data && ssPlainKey.data.error);
+  if (ssPlainKey.status === 200) cleanup.push(['/api/nodes/' + ssPlainKey.data.item.id]);
+
   // 2.2 Reality 密钥
   const keyPair = await call('/api/reality/keys', { method: 'POST' });
   ok('生成 Reality 密钥对', keyPair.status === 200 && keyPair.data.privateKey.length > 40,

@@ -1169,8 +1169,30 @@ const json = (p, o = {}, t = '') => fetch(BASE + p, {
   ok('切到 ss 时加密方式默认 none（自带 AEAD）', secSel.value === 'none', secSel.value);
   ok('切到 ss 时传输锁定 tcp 且不可改', netSel9.value === 'tcp' && netSel9.disabled === true,
     `${netSel9.value}/disabled=${netSel9.disabled}`);
-  ok('切到 ss 时 Reality 选项禁用',
-    [...secSel.options].find((o) => o.value === 'reality').disabled === true);
+  ok('切到 ss 时安全区整体隐藏且 security 锁 none',
+    d9.querySelector('#wrap-security').classList.contains('hidden') && secSel.value === 'none' && secSel.disabled === false);
+  // 2022 系密钥：hex 串会让内核拒绝整份配置（sing-box 整机 FATAL），选中时必须
+  // 提示格式并给一键生成；切回普通 AEAD 提示收起
+  const methodSel9 = d9.querySelector('#n-method');
+  const ssHint9 = d9.querySelector('#ss-method-hint');
+  ok('普通 AEAD 下不显示 2022 格式提示', ssHint9 && ssHint9.classList.contains('hidden'));
+  methodSel9.value = '2022-blake3-aes-128-gcm';
+  change(methodSel9);
+  ok('选 2022 加密时显示 base64 格式提示',
+    !ssHint9.classList.contains('hidden') && ssHint9.textContent.includes('base64'), ssHint9.textContent.trim().slice(0, 40));
+  d9.querySelector('#n-ss-genkey').click();
+  const genPw9 = d9.querySelector('#n-password').value;
+  // 16 字节 → 22 数据字符 + '=='，标准 base64 共 24 字符；按解码字节数验证而不是
+  // 写死长度（带/不带 padding 都应放行，与 server/nodes.js 的校验口径一致）
+  const okKey = (s, bytes) => /^[A-Za-z0-9+/]+={0,2}$/.test(s) && Buffer.from(s, 'base64').length === bytes;
+  ok('生成密钥是合法 base64 且解码 16 字节', okKey(genPw9, 16), genPw9);
+  methodSel9.value = '2022-blake3-aes-256-gcm';
+  change(methodSel9);
+  d9.querySelector('#n-ss-genkey').click();
+  ok('aes-256 的 2022 密钥解码 32 字节', okKey(d9.querySelector('#n-password').value, 32));
+  methodSel9.value = 'aes-256-gcm';
+  change(methodSel9);
+  ok('切回普通 AEAD 时提示收起', ssHint9.classList.contains('hidden'));
   // 出站强制 IPv4：所有协议通用（Xray 走独立 freedom 出站，HY2 走 direct mode 4）
   const v4Box = d9.querySelector('#n-force-v4');
   ok('节点表单有「强制 IPv4 出站」开关且默认关闭', !!v4Box && v4Box.checked === false);
@@ -1624,6 +1646,11 @@ const json = (p, o = {}, t = '') => fetch(BASE + p, {
   pickType('');
   click(d9.querySelector('[data-act="backup-save"]'), w9);
   await sleep(400);
+  // 时刻/保留份数一并恢复默认（03:30 · 7/7）：smoke.js 与本测试共用一个面板 db，
+  // 它的「默认时刻与保留份数」断言会读这里留下的值 —— 04:15/5 残留曾让顺序跑必挂
+  await json('/api/backups/settings', {
+    method: 'PUT', body: JSON.stringify({ at: '03:30', keepLocal: 7, keepRemote: 7 }),
+  }, T);
 
   /* ---- 审计页 ---- */
   console.log('\n── 审计日志页 ──');
