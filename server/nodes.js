@@ -82,7 +82,9 @@ function kernelError(node) {
  */
 const SS2022_KEY_BYTES = {
   '2022-blake3-aes-128-gcm': 16,
-  '2022-blake3-chacha20-poly1305': 16,
+  // chacha20-poly1305 是 256 位密钥（RFC 8439），与 aes-256 同为 32 字节 ——
+  // 0.2.9 曾错标 16，实机 v2rayN 报 `bad key` 纠正
+  '2022-blake3-chacha20-poly1305': 32,
   '2022-blake3-aes-256-gcm': 32,
 };
 

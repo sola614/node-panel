@@ -831,6 +831,17 @@ ok('配置包默认仍写 /opt/nodepanel', bundlePlain.includes('"${STATE_DIR:-/
 const bundleOff = buildBundle({ ...bundlePayload, disabled: true }, { panelUrl: 'https://p.example.com', siteName: 'x' });
 ok('停用状态写进 state.env', bundlePlain.includes('NP_DISABLED=0') && bundleOff.includes('NP_DISABLED=1'));
 
+/* --------------- Xray 入站 protocol 用 Xray 注册名（0.2.9 实机回归） --------------- */
+console.log('\nXray 入站 protocol 注册名');
+const xray = require('../lib/xray');
+const mkNode = (protocol) => ({ id: 'n1', protocol, port: 8388, method: 'aes-256-gcm', password: 'pw', network: 'tcp', security: 'none' });
+const protoOf = (protocol) =>
+  xray.buildConfig([mkNode(protocol)], [{ id: 1, uuid: 'u1' }]).inbounds[0].protocol;
+ok('ss 编译成 shadowsocks（Xray 注册名，透传 ss 会监听但不处理 → 全部超时）',
+  protoOf('ss') === 'shadowsocks', `→ ${protoOf('ss')}`);
+ok('vless / vmess / trojan 注册名与协议名一致',
+  protoOf('vless') === 'vless' && protoOf('vmess') === 'vmess' && protoOf('trojan') === 'trojan');
+
 /* ------------------------------ 收尾 ------------------------------ */
 // 先关库再删目录：Windows 上 SQLite 句柄没释放时 unlink 会 EBUSY
 try {
