@@ -14,7 +14,7 @@
     "notifyRecovery": "1"
   },
   "version": 8,
-  "appVersion": "0.2.7",
+  "appVersion": "0.2.8",
   "mustChangePassword": false,
   "totpEnabled": false,
   "uptime": 5611

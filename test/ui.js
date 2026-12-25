@@ -1155,12 +1155,22 @@ const json = (p, o = {}, t = '') => fetch(BASE + p, {
   const protoSel = d9.querySelector('#n-protocol');
   const secSel = d9.querySelector('#n-security');
   const change = (el) => el.dispatchEvent(new w9.Event('change', { bubbles: true }));
-  // 0.1.13 起新建只开放 vless / hysteria2，vmess / trojan / ss 收进存量
+  // 0.1.13 起新建只开放 vless / hysteria2；0.2.7 起 ss 也开放（vmess / trojan 仍收进存量）
   const protoValues = [...protoSel.options].map((o) => o.value);
-  ok('新建节点只开放 vless / hysteria2', protoValues.join(',') === 'vless,hysteria2', protoValues.join(','));
+  ok('新建节点只开放 vless / hysteria2 / ss', protoValues.join(',') === 'vless,hysteria2,ss', protoValues.join(','));
   protoSel.value = 'hysteria2';
   change(protoSel);
   ok('切到 hysteria2 时加密方式跟到 TLS', secSel.value === 'tls', secSel.value);
+  // 0.2.7：ss 新建时传输锁定 tcp（订阅面 ss:// 不带传输参数，放开会造成下发/订阅
+  // 不一致）、Reality 选项禁用（无成熟 SS+REALITY 生态）、加密方式默认 none（自带 AEAD）
+  const netSel9 = d9.querySelector('#n-network');
+  protoSel.value = 'ss';
+  change(protoSel);
+  ok('切到 ss 时加密方式默认 none（自带 AEAD）', secSel.value === 'none', secSel.value);
+  ok('切到 ss 时传输锁定 tcp 且不可改', netSel9.value === 'tcp' && netSel9.disabled === true,
+    `${netSel9.value}/disabled=${netSel9.disabled}`);
+  ok('切到 ss 时 Reality 选项禁用',
+    [...secSel.options].find((o) => o.value === 'reality').disabled === true);
   // 出站强制 IPv4：所有协议通用（Xray 走独立 freedom 出站，HY2 走 direct mode 4）
   const v4Box = d9.querySelector('#n-force-v4');
   ok('节点表单有「强制 IPv4 出站」开关且默认关闭', !!v4Box && v4Box.checked === false);

@@ -422,15 +422,18 @@ function pickFreePort(nodes) {
   return PORT_MIN;
 }
 
-// 加密方式的默认值跟着协议走：VLESS 默认 Reality（免证书、抗主动探测），其余默认 TLS
+// 加密方式的默认值跟着协议走：VLESS 默认 Reality（免证书、抗主动探测），其余默认 TLS；
+// ss 自带 AEAD 加密，默认明文直连（上 TLS 是可选增强，不是必需）
 function defaultSecurityOf(protocol) {
-  return protocol === 'vless' ? 'reality' : 'tls';
+  if (protocol === 'vless') return 'reality';
+  if (protocol === 'ss') return 'none';
+  return 'tls';
 }
 
-// 暂只开放这两个协议新建：vmess / trojan / ss 隐藏（后端仍兼容存量）。
+// 新建入口开放的协议：vmess / trojan 仍隐藏（后端兼容存量）。
 // 存量节点的协议必须保留在下拉里 —— 选项里没有当前值时 select 显示会错位，
 // 一次保存就会把协议悄悄改掉
-const CREATABLE_PROTOCOLS = ['vless', 'hysteria2'];
+const CREATABLE_PROTOCOLS = ['vless', 'hysteria2', 'ss'];
 function nodeFormProtocols(current) {
   return CREATABLE_PROTOCOLS.includes(current) ? CREATABLE_PROTOCOLS : [...CREATABLE_PROTOCOLS, current];
 }
@@ -1002,6 +1005,25 @@ function bindNodeForm(mask) {
     $('#ss-box', mask).classList.toggle('hidden', isImported || proto !== 'ss');
     $('#reality-box', mask).classList.toggle('hidden', security !== 'reality' || isHy2);
     $('#wrap-path', mask).classList.toggle('hidden', net === 'tcp');
+
+    // ss 的传输面锁定 tcp：订阅面的 ss://（SIP002）链接不带传输参数，若放开
+    // ws/grpc 会出现「服务端 ws、客户端 tcp」的下发/订阅不一致。Reality 同样
+    // 不对 ss 开放（主流内核没有成熟的 SS+REALITY 生态；ss 自带 AEAD 也无需伪装）
+    const netSel = $('#n-network', mask);
+    if (proto === 'ss') {
+      netSel.value = 'tcp';
+      netSel.disabled = true;
+    } else {
+      netSel.disabled = false;
+    }
+    const realOpt = $('#n-security option[value=reality]', mask);
+    if (realOpt) {
+      realOpt.disabled = proto === 'ss';
+      if (proto === 'ss' && $('#n-security', mask).value === 'reality') {
+        $('#n-security', mask).value = 'none';
+        $('#n-security', mask).disabled = false;
+      }
+    }
 
     // uTLS 指纹：有 TLS/Reality 时才相关
     const fpOn = !isHy2 && security !== 'none';
