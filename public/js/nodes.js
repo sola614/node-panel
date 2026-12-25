@@ -590,7 +590,7 @@ ${lockMode ? '只填一条：保存后会覆盖本节点的地址、端口与凭
         <div class="form-row">
           <div class="field">
             <label>加密方式</label>
-            <select id="n-method">${opt(['aes-256-gcm', 'aes-128-gcm', 'chacha20-ietf-poly1305', '2022-blake3-aes-128-gcm'], n.method || 'aes-256-gcm')}</select>
+            <select id="n-method">${opt(['aes-256-gcm', 'aes-128-gcm', 'chacha20-ietf-poly1305', '2022-blake3-aes-128-gcm', 'none'], n.method || 'aes-256-gcm')}</select>
           </div>
           <div class="field">
             <label>密码</label>
@@ -598,6 +598,7 @@ ${lockMode ? '只填一条：保存后会覆盖本节点的地址、端口与凭
           </div>
         </div>
         <p class="hint">Shadowsocks 入站为单用户模式，该节点所有用户共用同一密码，无法按用户计费。</p>
+        <p class="hint">选 none 时为不加密明文传输，流量内容可被链路上的任何设备读取，仅建议内网/可信中转场景使用。</p>
       </div>
 
       <div id="reality-box" class="hidden">

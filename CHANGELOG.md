@@ -3,6 +3,16 @@
 版本号只有一处来源：`package.json` 的 `version`。本项目走 `0.1.x` 版本线，
 每次发布递增末位（`0.1.0` → `0.1.1` → …），镜像 tag、侧栏版本号、`/api/health` 都跟着它走。
 
+## [0.2.7] - 2026-12-25
+
+### 新增
+
+- **ss 节点支持不加密（`none`）方式**：节点弹窗的「加密方式」下拉放开 `none` 选项，
+  生成明文 Shadowsocks 节点（内网/可信中转场景），并在表单下方提示明文传输的安全边界。
+  编译器、订阅、导入、后端校验对 method 本就是透传，无需改动——Xray 与 sing-box 的
+  shadowsocks 入站、ss://（SIP002）/Clash/sing-box 出站均原生支持 method none。
+  附编译断言（test/singbox.js）：`method: 'none'` 必须原样下发，不得回落默认 aes-256-gcm。
+
 ## [0.2.6] - 2026-11-16
 
 ### 修复

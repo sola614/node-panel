@@ -117,6 +117,13 @@ const ssInb = singbox.buildConfig([ssNode], USERS).inbounds[0];
 ok('ss method/password 直译且不写 network（默认双栈）',
   ssInb.type === 'shadowsocks' && ssInb.method === 'aes-256-gcm' && ssInb.password === 'ss-pass' && !('network' in ssInb));
 
+// method=none（不加密）：前端放开选项后必须原样透传，不得回落默认 aes-256-gcm
+const ssNoneNode = { id: 'n-ss-none', protocol: 'ss', port: 8388, method: 'none', password: 'ss-pass' };
+const ssNoneInb = singbox.buildConfig([ssNoneNode], USERS).inbounds[0];
+ok('ss method=none 原样下发（sing-box 合法的 Shadowsocks method）',
+  ssNoneInb.method === 'none' && ssNoneInb.password === 'ss-pass',
+  JSON.stringify(ssNoneInb));
+
 // 0.2.1：hy2 也由 sing-box 承载（kernel=singbox 时不再有 streamd 实例）
 const hy2Node = {
   id: 'n-hy2', protocol: 'hysteria2', port: 8443, mode: 'standalone', kernel: 'singbox',
